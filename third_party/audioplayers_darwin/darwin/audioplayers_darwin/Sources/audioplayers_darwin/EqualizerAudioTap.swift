@@ -63,11 +63,21 @@ final class EqualizerAudioTap {
           UnsafeMutableAudioBufferListPointer(buffers), frames: Int(framesOut.pointee), start: range.start)
         processor.process(buffers, frames: Int(framesOut.pointee))
       })
-    var tap: MTAudioProcessingTap?
     let place =
       processor.mixer == nil
       ? kMTAudioProcessingTapCreationFlag_PostEffects : kMTAudioProcessingTapCreationFlag_PreEffects
-    let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, place, &tap)
+    // The iOS 26 SDK (Xcode 26 / Swift 6.2) refines the tap out-parameter to
+    // a plain optional; older SDKs (Xcode 16 CI) still hand back an
+    // Unmanaged reference the caller owns.
+    #if compiler(>=6.2)
+      var rawTap: MTAudioProcessingTap?
+      let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, place, &rawTap)
+      let tap = rawTap
+    #else
+      var rawTap: Unmanaged<MTAudioProcessingTap>?
+      let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, place, &rawTap)
+      let tap = rawTap?.takeRetainedValue()
+    #endif
     guard status == noErr, let tap else {
       retained.release()
       throw AudioPlayerError.error("Could not create \(feature.lowercased()) audio tap: \(status)")
