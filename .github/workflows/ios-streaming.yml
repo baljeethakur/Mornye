@@ -1,0 +1,85 @@
+name: iOS Streaming Fork
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/streaming]
+
+concurrency:
+  group: ios-streaming-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      MORNYE_DISCORD_SDK: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version; ls /Applications | grep Xcode || true
+
+      - name: Build Rust backend for iOS
+        run: bash scripts/build_ios.sh
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: |
+          flutter pub get
+          dart scripts/gen_l10n.dart
+
+      - name: Prepare Flutter framework patch
+        run: dart scripts/prepare_flutter_sdk.dart
+
+      - name: CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Build iOS (unsigned)
+        run: |
+          flutter build ios --release --no-codesign --config-only --target lib/main.dart \
+            --dart-define="MORNYE_MOBILE=true" \
+            --dart-define="GIT_COMMIT=$(git rev-parse --short=8 HEAD)"
+          cd ios
+          xcodebuild -workspace Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Runner.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Create IPA (no extensions)
+        run: |
+          mkdir -p build/ios/ipa
+          cd ios/build/Runner.xcarchive/Products/Applications
+          mkdir Payload
+          ditto Runner.app Payload/Runner.app
+          rm -rf Payload/Runner.app/PlugIns Payload/Runner.app/Extensions
+          assets="Payload/Runner.app/Frameworks/App.framework/flutter_assets"
+          if [ -d "$assets" ]; then
+            dart "$GITHUB_WORKSPACE/scripts/filter_native_assets.dart" ios "$assets" || true
+          fi
+          ipa="$GITHUB_WORKSPACE/build/ios/ipa/Mornye-streaming-ios-no-extensions.ipa"
+          rm -f "$ipa"
+          zip -r -9 -y "$ipa" Payload >/dev/null
+          rm -rf Payload
+          ls -lh "$ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mornye-streaming-ipa
+          path: build/ios/ipa/Mornye-streaming-ios-no-extensions.ipa
+          if-no-files-found: error
