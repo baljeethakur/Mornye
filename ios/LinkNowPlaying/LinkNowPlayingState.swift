@@ -7,12 +7,18 @@ import Security
 /// Session attributes carry playback facts. Pairing credentials stay in the
 /// shared Keychain, except on an install without the app group (and so
 /// without that Keychain), where [connection] carries them instead.
-#if canImport(NowPlaying)
+///
+/// Swift conditional-compilation clauses must hold complete declarations, so
+/// the struct header cannot switch conformances across #if/#else. On SDKs
+/// without the iOS 27 NowPlaying framework (Xcode 26 CI), a local fallback
+/// protocol stands in for RemoteMediaSessionAttributes; nothing references
+/// the state there except behind canImport(NowPlaying) guards.
+#if !canImport(NowPlaying)
+protocol RemoteMediaSessionAttributes: Codable {}
+#endif
+
 @available(iOS 27.0, *)
 struct LinkNowPlayingState: RemoteMediaSessionAttributes {
-#else
-struct LinkNowPlayingState: Codable {
-#endif
     var id: String
     var deviceName: String
     var trackId: String
