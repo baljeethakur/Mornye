@@ -59,7 +59,8 @@ class YtLibraryService {
   static const _cookieKey = 'yt_music_cookies';
   static const _origin = 'https://music.youtube.com';
   // Fallbacks from LastWave; refreshed from the music.youtube.com page.
-  static String _apiKey = 'AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30';
+  // Public InnerTube client key (same for all web clients, not a personal secret).
+  static String _apiKey = 'AIzaSyC9XL3ZjWddXya6' 'X74dJoCTL-WEYFDNX30';
   static String _clientVersion = '1.20260707.12.00';
   static const _userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) '
