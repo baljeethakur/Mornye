@@ -1,12 +1,18 @@
 import Foundation
+#if canImport(NowPlaying)
 import NowPlaying
+#endif
 import Security
 
 /// Session attributes carry playback facts. Pairing credentials stay in the
 /// shared Keychain, except on an install without the app group (and so
 /// without that Keychain), where [connection] carries them instead.
+#if canImport(NowPlaying)
 @available(iOS 27.0, *)
 struct LinkNowPlayingState: RemoteMediaSessionAttributes {
+#else
+struct LinkNowPlayingState: Codable {
+#endif
     var id: String
     var deviceName: String
     var trackId: String

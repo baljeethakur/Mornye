@@ -47,6 +47,27 @@ jobs:
         working-directory: ios
         run: pod install
 
+      # Extensions need Xcode 27 (NowPlaying framework, iOS 27 widget
+      # symbols); GitHub runners top out at Xcode 26. This fork ships the
+      # no-extensions IPA anyway, so drop the extension targets from the
+      # Runner archive instead of building then stripping them.
+      - name: Exclude extension targets (Xcode 26)
+        run: |
+          python3 - <<'PY'
+          p = 'ios/Runner.xcodeproj/project.pbxproj'
+          s = open(p).read()
+          for line in [
+              '\t\t\t\tF59500000000000000000024 /* Embed App Extensions */,\n',
+              '\t\t\t\tA02700000000000000000024 /* Embed Now Playing Extension */,\n',
+              '\t\t\t\tF59500000000000000000051 /* PBXTargetDependency */,\n',
+              '\t\t\t\tA02700000000000000000031 /* PBXTargetDependency */,\n',
+          ]:
+              assert line in s, line
+              s = s.replace(line, '', 1)
+          open(p, 'w').write(s)
+          print('extension targets excluded from Runner archive')
+          PY
+
       - name: Build iOS (unsigned)
         run: |
           flutter build ios --release --no-codesign --config-only --target lib/main.dart \

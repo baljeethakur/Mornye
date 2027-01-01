@@ -1,6 +1,8 @@
 import CryptoKit
 import Flutter
+#if canImport(NowPlaying)
 import NowPlaying
+#endif
 import UIKit
 
 /// Remote playback has its own iOS 27 session. It neither activates the
@@ -12,6 +14,7 @@ final class LinkNowPlayingBridge {
     init(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "com.zarz.mornye/link_now_playing", binaryMessenger: messenger)
         let extensionURL = Bundle.main.bundleURL.appendingPathComponent("Extensions/LinkNowPlaying.appex")
+        #if canImport(NowPlaying)
         if #available(iOS 27.0, *), FileManager.default.fileExists(atPath: extensionURL.path) {
             let controller = LinkNowPlayingController()
             channel.setMethodCallHandler { call, result in controller.handle(call, result) }
@@ -20,11 +23,18 @@ final class LinkNowPlayingBridge {
                 result(call.method == "supported" ? false : nil)
             }
         }
+        #else
+        _ = extensionURL
+        channel.setMethodCallHandler { call, result in
+            result(call.method == "supported" ? false : nil)
+        }
+        #endif
     }
 
     deinit { channel.setMethodCallHandler(nil) }
 }
 
+#if canImport(NowPlaying)
 @available(iOS 27.0, *)
 @MainActor
 private final class LinkNowPlayingController {
@@ -165,3 +175,4 @@ private final class LinkNowPlayingController {
         return file.absoluteString
     }
 }
+#endif
