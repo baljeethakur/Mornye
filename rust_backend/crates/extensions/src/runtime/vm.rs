@@ -40,6 +40,7 @@ pub(super) fn run_worker(
                 deadline: Instant::now() + limits.timeout(0),
                 lease: None,
                 resolution: None,
+                stream_capture: None,
             },
             CallKind::Lifecycle,
         );

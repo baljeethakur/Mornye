@@ -653,6 +653,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
                     ),
                   ),
                   PreviewButton(track: track),
+                  StreamButton(track: track),
                   TrackCollectionQuickActions(
                     track: track,
                     hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
@@ -824,6 +825,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
               ),
               SizedBox(width: context.tokens.gapSm),
             ],
+            StreamButton(track: track),
             RowActionReveal(
               child: TrackCollectionQuickActions(
                 track: track,

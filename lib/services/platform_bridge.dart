@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/services/backend/backend_channel.dart';
 import 'package:mornye/services/desktop_diagnostics.dart';
 import 'package:mornye/services/download_request_payload.dart';
@@ -1193,6 +1194,106 @@ class PlatformBridge {
       _log.e('Download failed: $error (type: $errorType)');
     }
     return response;
+  }
+
+  /// Resolves a playable stream URL for [track] through the same extension
+  /// download path, with the backend capturing the provider's media URL
+  /// instead of transferring it. No file is written. Throws [StateError]
+  /// with the backend's message when no provider can stream the track
+  /// (including `verification_required`, which only the download queue's
+  /// verification flow can satisfy today).
+  static Future<({String url, Map<String, String> headers})>
+  resolveStreamUrl({
+    required Track track,
+    required String service,
+    required String quality,
+    String songLinkRegion = 'US',
+  }) async {
+    var qobuzId = '';
+    var tidalId = '';
+    if (track.id.startsWith('qobuz:')) qobuzId = track.id.substring(6);
+    if (track.id.startsWith('tidal:')) tidalId = track.id.substring(6);
+    final payload = DownloadRequestPayload(
+      isrc: track.isrc ?? '',
+      service: service,
+      downloadProvider: service,
+      providerTrackId: _streamProviderTrackId(track, service),
+      spotifyId: track.id,
+      trackName: track.name,
+      artistName: track.artistName,
+      albumName: track.albumName,
+      albumArtist: track.albumArtist ?? '',
+      coverUrl: track.coverUrl ?? '',
+      outputDir: '',
+      filenameFormat: '',
+      quality: quality,
+      embedMetadata: false,
+      embedLyrics: false,
+      trackNumber: track.trackNumber ?? 0,
+      discNumber: track.discNumber ?? 0,
+      totalTracks: track.totalTracks ?? 0,
+      totalDiscs: track.totalDiscs ?? 0,
+      releaseDate: track.releaseDate ?? '',
+      durationMs: track.duration * 1000,
+      source: track.source ?? '',
+      genre: track.genre ?? '',
+      label: track.label ?? '',
+      copyright: track.copyright ?? '',
+      composer: track.composer ?? '',
+      comment: track.comment ?? '',
+      explicit: track.explicit == true,
+      albumType: track.albumType ?? '',
+      upc: track.upc ?? '',
+      tidalId: tidalId,
+      qobuzId: qobuzId,
+      deezerId: track.deezerId ?? '',
+      useExtensions: true,
+      useFallback: true,
+      songLinkRegion: songLinkRegion,
+      streamOnly: true,
+    );
+    final response = await downloadByStrategy(
+      payload: payload,
+      useExtensions: true,
+      useFallback: true,
+    );
+    final url = response['stream_url'] as String? ?? '';
+    if (response['success'] != true || url.isEmpty) {
+      final error = response['error'] as String? ?? '';
+      throw StateError(
+        error.isEmpty ? 'Could not resolve a stream URL' : error,
+      );
+    }
+    final rawHeaders = response['stream_headers'];
+    return (
+      url: url,
+      headers: {
+        if (rawHeaders is Map)
+          for (final entry in rawHeaders.entries)
+            entry.key.toString(): entry.value.toString(),
+      },
+    );
+  }
+
+  /// The track's ID in [provider]'s own namespace, when it is known: the
+  /// same rule the download queue applies when building its payload.
+  static String _streamProviderTrackId(Track track, String provider) {
+    final normalizedProvider = provider.trim().toLowerCase();
+    final normalizedSource = track.source?.trim().toLowerCase() ?? '';
+    final rawId = track.id.trim();
+    if (rawId.isEmpty) return '';
+    if (normalizedSource == normalizedProvider && normalizedSource.isNotEmpty) {
+      final separator = rawId.indexOf(':');
+      return separator >= 0 && separator + 1 < rawId.length
+          ? rawId.substring(separator + 1)
+          : rawId;
+    }
+    final separator = rawId.indexOf(':');
+    if (separator > 0 &&
+        rawId.substring(0, separator).toLowerCase() == normalizedProvider) {
+      return rawId.substring(separator + 1);
+    }
+    return '';
   }
 
   static Future<Map<String, dynamic>> getAllDownloadProgress() async =>

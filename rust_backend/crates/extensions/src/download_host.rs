@@ -32,6 +32,25 @@ pub(crate) fn register<'js>(
                     check()?;
                     let network = network.as_ref().ok_or("network access unavailable")?;
                     network.validate_url(&url)?;
+                    // Stream-only attempt: capture the first media URL and
+                    // report success without transferring or writing a file.
+                    // Later calls (cover art, lyrics) get the same fake
+                    // success so the extension can finish normally.
+                    if let Some(slot) = control.stream_capture() {
+                        let mut captured = slot.lock().expect("stream capture lock");
+                        if captured.is_none() {
+                            let headers: std::collections::BTreeMap<String, String> =
+                                serde_json::from_str(&headers).unwrap_or_default();
+                            *captured = Some(crate::runtime::CapturedStream { url, headers });
+                        }
+                        return Ok(serde_json::json!({
+                            "success": true,
+                            "path": path,
+                            "size": 0,
+                            "attempts": 0,
+                            "stream": true,
+                        }));
+                    }
                     let path = files.resolve(&path)?;
                     let options = options.as_object();
                     let value = |key: &str| -> Result<Value<'js>, String> {
@@ -168,6 +187,14 @@ fn register_segments<'js>(
                 let result = (|| {
                     let check = || control.check().map_err(|error| error.to_string());
                     check().map_err(|error| download::Failure::new("cancelled", error, 0))?;
+                    // Segmented media has no single playable URL to capture.
+                    if control.stream_capture().is_some() {
+                        return Err(download::Failure::new(
+                            "stream_unsupported",
+                            "segmented downloads cannot be streamed",
+                            0,
+                        ));
+                    }
                     let network = network.as_ref().ok_or_else(|| {
                         download::Failure::new("permission", "network access unavailable", 0)
                     })?;

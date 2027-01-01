@@ -1090,3 +1090,80 @@ fn reenrich_cover_and_lyrics_overlap_preserve_best_effort_results_and_cancel() {
         backend.shutdown();
     }
 }
+
+#[test]
+fn stream_only_captures_the_download_url_without_writing_a_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let sources = directory.path().join("sources");
+    let provider = sources.join("example.stream");
+    std::fs::create_dir_all(&provider).unwrap();
+    std::fs::write(
+        provider.join("manifest.json"),
+        json!({
+            "name":"example.stream", "version":"1", "description":"Stream fixture",
+            "type":["download_provider"],
+            "permissions":{"storage":true,"file":true,"network":["cdn.example.com"]},
+            "skipMetadataEnrichment":true
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        provider.join("index.js"),
+        r#"registerExtension({
+        checkAvailability(){return {available:true};},
+        download(id,quality,path){
+            const result = file.download(
+                'https://cdn.example.com/track.flac?token=abc', path,
+                {headers:{Referer:'https://example.com/'}});
+            if (!result.success) {
+                return {success:false,error_message:result.error || 'download failed'};
+            }
+            return {success:true,file_path:path,title:'Signal',artist:'Lead Artist'};
+        }
+    });"#,
+    )
+    .unwrap();
+    let backend = Backend::new(
+        &sources,
+        &directory.path().join("data"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "1",
+        RuntimeLimits::default(),
+    )
+    .unwrap();
+    backend.load_all().unwrap();
+    backend.set_enabled("example.stream", true).unwrap();
+    let output = directory.path().join("output");
+    std::fs::create_dir_all(&output).unwrap();
+    backend
+        .environment()
+        .set_allowed_download_directories(std::slice::from_ref(&output))
+        .unwrap();
+    backend
+        .set_provider_priority("download", vec!["example.stream".into()])
+        .unwrap();
+    let response = backend
+        .download_by_strategy(
+            &json!({
+                "service":"example.stream", "use_extensions":true, "use_fallback":false,
+                "stream_only":true, "output_dir":output, "track_name":"Signal",
+                "artist_name":"Lead Artist", "quality":"best"
+            })
+            .to_string(),
+            &|| Ok(()),
+        )
+        .unwrap();
+    let result: Value = serde_json::from_str(&response).unwrap();
+    assert_eq!(result["success"], true, "{result}");
+    assert_eq!(result["stream"], true);
+    assert_eq!(
+        result["stream_url"],
+        "https://cdn.example.com/track.flac?token=abc"
+    );
+    assert_eq!(result["stream_headers"]["Referer"], "https://example.com/");
+    assert_eq!(result["service"], "example.stream");
+    assert!(result.get("file_path").is_none(), "{result}");
+    assert_eq!(std::fs::read_dir(&output).unwrap().count(), 0);
+    backend.shutdown();
+}

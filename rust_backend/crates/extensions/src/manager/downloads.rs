@@ -26,6 +26,10 @@ pub struct ProviderDownloadRequest {
     pub output_path: String,
     pub item_id: String,
     pub prepared_context: Option<Map<String, Value>>,
+    /// Stream-only attempt: capture the first `file.download` URL into this
+    /// slot instead of transferring it. Host-only, never deserialized.
+    #[serde(skip)]
+    pub(crate) stream_capture: Option<crate::runtime::StreamCaptureSlot>,
 }
 
 struct Borrowed<'a> {
@@ -325,6 +329,7 @@ impl ExtensionManager {
             &request.item_id,
             allowance,
             lease,
+            request.stream_capture.clone(),
         );
         let response = match response {
             Ok(response) => response,

@@ -150,12 +150,25 @@ impl RuntimeLimits {
     }
 }
 
+/// A stream URL an extension asked the host to download, captured instead of
+/// transferred when a download request is stream-only.
+#[derive(Clone, Debug)]
+pub(crate) struct CapturedStream {
+    pub url: String,
+    pub headers: std::collections::BTreeMap<String, String>,
+}
+
+/// Shared slot for one stream-only download attempt: the download host fills
+/// it on the first `file.download` call, the planner reads it afterwards.
+pub(crate) type StreamCaptureSlot = Arc<Mutex<Option<CapturedStream>>>;
+
 #[derive(Clone)]
 struct Operation {
     item_id: String,
     deadline: Instant,
     lease: Option<Arc<RequestLease>>,
     resolution: Option<Arc<crate::resolution::ResolutionBudget>>,
+    stream_capture: Option<StreamCaptureSlot>,
 }
 
 impl Operation {
@@ -268,6 +281,7 @@ impl ExtensionRuntime {
             deadline: Instant::now() + limits.timeout(0),
             lease: services.startup_lease.clone(),
             resolution: None,
+            stream_capture: None,
         });
         let (sender, receiver) = mpsc::sync_channel(QUEUE_CAPACITY);
         let (ready, result) = mpsc::sync_channel(1);
@@ -335,6 +349,7 @@ impl ExtensionRuntime {
                 deadline: Instant::now() + self.limits.timeout(timeout_ms),
                 lease,
                 resolution: None,
+                stream_capture: None,
             },
             CallKind::Function,
         )
@@ -374,6 +389,7 @@ impl ExtensionRuntime {
                 deadline: Instant::now() + self.limits.timeout(timeout_ms),
                 lease,
                 resolution: None,
+                stream_capture: None,
             },
             if action {
                 CallKind::Action
@@ -401,6 +417,7 @@ impl ExtensionRuntime {
                 deadline: Instant::now() + self.limits.timeout(timeout_ms),
                 lease,
                 resolution: None,
+                stream_capture: None,
             },
             CallKind::Provider,
         )
@@ -428,6 +445,7 @@ impl ExtensionRuntime {
                         .timeout(if timeout_ms == 0 { 120_000 } else { timeout_ms }),
                 lease,
                 resolution: None,
+                stream_capture: None,
             },
             CallKind::PostProcess,
         )
@@ -443,6 +461,7 @@ impl ExtensionRuntime {
         item_id: &str,
         resolution_timeout_ms: u64,
         lease: Option<Arc<RequestLease>>,
+        stream_capture: Option<StreamCaptureSlot>,
     ) -> Result<String, (ExtensionError, bool)> {
         let lease = match lease {
             Some(lease) => lease,
@@ -469,6 +488,7 @@ impl ExtensionRuntime {
                 deadline: Instant::now() + Duration::from_secs(24 * 60 * 60),
                 lease: Some(lease),
                 resolution: Some(Arc::clone(&budget)),
+                stream_capture,
             },
             CallKind::DownloadProvider,
         )
@@ -523,6 +543,7 @@ impl ExtensionRuntime {
                 resolution: Some(crate::resolution::ResolutionBudget::new(
                     Duration::from_millis(allowance),
                 )),
+                stream_capture: None,
             },
             CallKind::Function,
         )

@@ -100,6 +100,15 @@ impl Control {
             .and_then(|operation| operation.resolution.clone())
     }
 
+    /// The stream-capture slot of a stream-only download attempt, if any.
+    pub(crate) fn stream_capture(&self) -> Option<super::StreamCaptureSlot> {
+        self.operation
+            .lock()
+            .expect("extension operation lock")
+            .as_ref()
+            .and_then(|operation| operation.stream_capture.clone())
+    }
+
     pub(super) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
             || self

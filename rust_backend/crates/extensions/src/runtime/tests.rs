@@ -149,6 +149,7 @@ fn idle_gc_reclaims_unreachable_cycles_without_changing_live_state() {
                 deadline: Instant::now() + Duration::from_secs(5),
                 lease: None,
                 resolution: None,
+                stream_capture: None,
             },
             CallKind::Function,
         )
@@ -378,6 +379,7 @@ fn ffmpeg_waits_for_completion_cancellation_or_deadline_without_polling() {
                 },
             lease: Some(Arc::clone(&lease)),
             resolution: None,
+            stream_capture: None,
         });
         thread::scope(|scope| {
             let worker = scope
@@ -452,6 +454,7 @@ fn interrupted_worker_is_closed_before_publishing_its_reply() {
                     deadline: Instant::now() + Duration::from_secs(10),
                     lease: Some(Arc::new(downloads.acquire("example-item").unwrap())),
                     resolution: None,
+                    stream_capture: None,
                 },
                 started,
                 reply,

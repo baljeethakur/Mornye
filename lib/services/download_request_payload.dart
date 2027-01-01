@@ -73,6 +73,10 @@ class DownloadRequestPayload {
   final String songLinkRegion;
   final int networkConcurrencyLimit;
 
+  /// Resolve a playable stream URL instead of downloading a file. The
+  /// backend captures the provider's media URL and writes nothing.
+  final bool streamOnly;
+
   const DownloadRequestPayload({
     this.contractVersion = nativeWorkerContractVersion,
     this.isrc = '',
@@ -143,6 +147,7 @@ class DownloadRequestPayload {
     this.qualityVariantCollisionOnly = false,
     this.songLinkRegion = 'US',
     this.networkConcurrencyLimit = 3,
+    this.streamOnly = false,
   });
 
   Map<String, dynamic> toJson() {
@@ -220,6 +225,7 @@ class DownloadRequestPayload {
       'quality_variant_collision_only': qualityVariantCollisionOnly,
       'songlink_region': songLinkRegion,
       'network_concurrency_limit': networkConcurrencyLimit,
+      if (streamOnly) 'stream_only': true,
     };
   }
 
@@ -298,6 +304,7 @@ class DownloadRequestPayload {
       qualityVariantCollisionOnly: qualityVariantCollisionOnly,
       songLinkRegion: songLinkRegion,
       networkConcurrencyLimit: networkConcurrencyLimit,
+      streamOnly: streamOnly,
     );
   }
 }

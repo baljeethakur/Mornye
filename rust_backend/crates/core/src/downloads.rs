@@ -71,6 +71,11 @@ pub struct DownloadRequest {
     pub quality_variant: String,
     pub songlink_region: String,
     pub network_concurrency_limit: i64,
+    /// Resolve a playable stream URL instead of downloading: the extension
+    /// host captures the first `file.download` URL and no file is written,
+    /// finalized or published. Absent/false keeps downloads untouched.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stream_only: bool,
 }
 
 crate::json::lenient_deserialize!(DownloadRequest {
@@ -98,6 +103,7 @@ crate::json::lenient_deserialize!(DownloadRequest {
     "requires_container_conversion" => requires_container_conversion,
     "allow_quality_variant" => allow_quality_variant, "quality_variant" => quality_variant,
     "songlink_region" => songlink_region, "network_concurrency_limit" => network_concurrency_limit,
+    "stream_only" => stream_only,
 });
 
 impl DownloadRequest {

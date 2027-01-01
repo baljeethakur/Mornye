@@ -426,6 +426,7 @@ impl Backend {
                     // Resume with the same fallback policy and no repeated attempts.
                     if response["success"] == true
                         && response["already_exists"] != true
+                        && response["stream"] != true
                         && request.use_fallback
                         && !stop
                         && !(direct && manifest.stops_provider_fallback())
@@ -578,6 +579,7 @@ impl Backend {
             DownloadOutcome::Final(mut response) => {
                 if response["success"] == true
                     && response["already_exists"] != true
+                    && response["stream"] != true
                     && request.use_fallback
                     && availability["skip_fallback"] != true
                     && !(direct && manifest.stops_provider_fallback())
@@ -839,7 +841,9 @@ impl Backend {
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("flac"))
             && manifest.is_lossy_quality(&request.quality);
-        if existing && !provisional_flac {
+        // A stream-only attempt always resolves a URL; a file already on
+        // disk must not short-circuit it into a download result.
+        if existing && !provisional_flac && !request.stream_only {
             let mut result = json!({"file_path":path});
             probe_result(&files, &mut result, false, &check)?;
             let mut response = success(request, &result, &path, true, manifest, &check)?;
@@ -885,6 +889,7 @@ impl Backend {
                 .progress
                 .preparing(&request.item_id, "resolving_stream");
         }
+        let stream_capture = request.stream_only.then(|| Arc::new(Mutex::new(None)));
         let response = self.download_with_lease(
             &manifest.name,
             ProviderDownloadRequest {
@@ -893,6 +898,7 @@ impl Backend {
                 output_path: staging_path,
                 item_id: request.item_id.clone(),
                 prepared_context: Some(prepared),
+                stream_capture: stream_capture.clone(),
             },
             manifest
                 .capabilities
@@ -904,6 +910,26 @@ impl Backend {
             Some(lease.clone()),
         );
         check()?;
+        // Stream-only: a captured URL is the result, whatever the extension
+        // made of the fake download success afterwards. Metadata matching,
+        // probing, embedding and publication are all skipped; the staging
+        // directory is dropped with this attempt.
+        if let Some(captured) = stream_capture
+            .as_ref()
+            .and_then(|slot| slot.lock().expect("stream capture lock").take())
+        {
+            return Ok(DownloadOutcome::Final(json!({
+                "success": true,
+                "stream": true,
+                "stream_url": captured.url,
+                "stream_headers": captured.headers,
+                "service": manifest.name,
+                "provider_track_id": request.provider_track_id,
+                "title": request.track_name,
+                "artist": request.artist_name,
+                "album": request.album_name,
+            })));
+        }
         let mut result: Value = match response {
             Ok(raw) => serde_json::from_str(&raw).map_err(|error| error.to_string())?,
             Err(error) => {
@@ -943,6 +969,17 @@ impl Backend {
                 message,
                 kind,
                 result["retry_after_seconds"].as_i64().unwrap_or_default(),
+            )));
+        }
+        if request.stream_only {
+            // The extension produced a file some other way (writeBytes,
+            // ffmpeg, segments) without exposing a playable URL. Another
+            // provider may still stream, so this is a retryable failure.
+            return Ok(DownloadOutcome::Retry(failure(
+                &manifest.name,
+                "provider did not expose a stream URL",
+                "stream_unsupported",
+                0,
             )));
         }
         let skip_names = request.source.trim().eq_ignore_ascii_case(&manifest.name)
