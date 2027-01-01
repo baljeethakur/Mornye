@@ -11,7 +11,11 @@ concurrency:
 
 jobs:
   build-ios:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       MORNYE_DISCORD_SDK: "0"
@@ -80,6 +84,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Mornye-streaming-ipa
+          name: Mornye-streaming-ipa-${{ matrix.runner }}
           path: build/ios/ipa/Mornye-streaming-ios-no-extensions.ipa
           if-no-files-found: error
