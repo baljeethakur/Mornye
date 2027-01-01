@@ -40,6 +40,41 @@ jobs:
           flutter pub get
           dart scripts/gen_l10n.dart
 
+      # video_player_avfoundation 2.12.6 calls AVAsset.load(_:isolation:),
+      # an iOS 26 SDK / Swift 6.2 API; the macos-15 leg (Xcode 16.4) fails
+      # with "extra argument 'isolation' in call". Strip the argument on
+      # Xcode < 26 so that leg can compile; Xcode 26 keeps the package as-is.
+      - name: Patch video_player_avfoundation for Xcode 16
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, subprocess
+          version = subprocess.check_output(['xcodebuild', '-version'], text=True)
+          major = int(re.search(r'Xcode (\d+)', version).group(1))
+          if major >= 26:
+              print(f'Xcode {major}: no patch needed')
+              raise SystemExit
+          base = os.path.expanduser(
+              '~/.pub-cache/hosted/pub.dev/video_player_avfoundation-*/darwin/'
+              'video_player_avfoundation/Sources/video_player_avfoundation')
+          patches = {
+              'AVFactory.swift': (
+                  'return try await avAsset.load(property, isolation: isolation)',
+                  'return try await avAsset.load(property)'),
+              'VideoPlayer.swift': (
+                  'let naturalSize = try await videoTrack.load(.naturalSize, isolation: #isolation)',
+                  'let naturalSize = try await videoTrack.load(.naturalSize)'),
+          }
+          for name, (old, new) in patches.items():
+              matches = glob.glob(os.path.join(base, name))
+              assert len(matches) == 1, (name, matches)
+              path = matches[0]
+              s = open(path).read()
+              assert old in s, (name, old)
+              os.chmod(path, 0o644)
+              open(path, 'w').write(s.replace(old, new, 1))
+              print(f'patched {path}')
+          PY
+
       - name: Prepare Flutter framework patch
         run: dart scripts/prepare_flutter_sdk.dart
 
