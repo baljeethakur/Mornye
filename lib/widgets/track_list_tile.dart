@@ -16,6 +16,7 @@ import 'package:mornye/widgets/collection_hero/song_columns.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
+import 'package:mornye/widgets/stream_button.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 
@@ -158,6 +159,9 @@ class TrackListTile extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           PreviewButton(track: track),
+          // Full-song stream, beside the short preview: album and playlist
+          // rows get the same play-without-downloading as search rows.
+          if (!isSelectionMode) StreamButton(track: track),
           TrackCollectionQuickActions(
             track: track,
             hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,

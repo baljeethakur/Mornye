@@ -99,9 +99,9 @@ class _StreamButtonState extends ConsumerState<StreamButton> {
             )
           : Icon(
               context.adaptiveIcon(Icons.stream_rounded),
-              color: colorScheme.onSurfaceVariant,
+              color: colorScheme.primary,
             ),
-      tooltip: 'Stream',
+      tooltip: 'Stream full song',
       onPressed: _resolving ? null : _stream,
     );
   }

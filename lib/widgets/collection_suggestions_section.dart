@@ -22,6 +22,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
+import 'package:mornye/widgets/stream_button.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
@@ -517,6 +518,7 @@ class _SuggestionRow extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           PreviewButton(track: track),
+          StreamButton(track: track),
           AppIconButton(
             icon: const AppIcon.adaptive(Icons.add_circle_outline),
             tooltip: addTooltip,
