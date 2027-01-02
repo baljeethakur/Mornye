@@ -1376,6 +1376,21 @@ class PlatformBridge {
     return result == true;
   }
 
+  /// iOS only: in-app Google sign-in for the YouTube Music library.
+  /// Presents a WKWebView running the accounts.google.com flow and
+  /// returns the captured session Cookie header, or null when cancelled
+  /// or unavailable on this platform.
+  static Future<String?> ytMusicSignIn() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return null;
+    try {
+      return await _channel.invokeMethod<String>('ytMusicSignIn');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static Future<void> setDownloadDirectory(String path) =>
       _invokeVoid('setDownloadDirectory', {'path': path});
 

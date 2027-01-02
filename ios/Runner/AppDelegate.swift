@@ -2,6 +2,7 @@ import AuthenticationServices
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -402,7 +403,7 @@ import UniformTypeIdentifiers
     }
 
     private func handleMethodCall(call: FlutterMethodCall, result: @escaping FlutterResult) {
-        let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession",
+        let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession", "ytMusicSignIn",
             "beginBackgroundDownloadTask", "updateBackgroundDownloadTask", "endBackgroundDownloadTask", "setBackgroundDownloadCover",
             "startBackgroundWork", "updateBackgroundWork", "stopBackgroundWork",
             "pickIosDirectory", "startAccessingIosBookmark", "stopAccessingIosBookmark", "downloadCoverToFile", "releaseMemory", "releaseMemoryUnderPressure",
@@ -532,6 +533,9 @@ import UniformTypeIdentifiers
             #endif
             finishActivity(kind) { [weak self] in self?.endBackgroundWorkTask(kind: kind) }
             result(nil)
+            return
+        case "ytMusicSignIn":
+            presentYtMusicSignIn(result: result)
             return
         case "pickIosDirectory":
             pickIosDirectory(result: result)
@@ -1156,5 +1160,140 @@ class SceneDelegate: FlutterSceneDelegate {
     override func sceneWillEnterForeground(_ scene: UIScene) {
         super.sceneWillEnterForeground(scene)
         appDelegate?.willEnterForeground()
+    }
+}
+
+
+/// In-app Google sign-in for the YouTube Music library: a WKWebView runs
+/// the accounts.google.com flow landing on music.youtube.com, then the
+/// session cookies are read from the web view's cookie store and handed
+/// to Dart, which keeps them in secure storage. Cookies never leave the
+/// device except to music.youtube.com (the library service's own calls).
+extension AppDelegate {
+    func presentYtMusicSignIn(result: @escaping FlutterResult) {
+        guard let presenter = activeWindow?.rootViewController else {
+            result(nil)
+            return
+        }
+        var top = presenter
+        while let presented = top.presentedViewController {
+            top = presented
+        }
+        let controller = YtMusicSignInViewController { cookieHeader in
+            result(cookieHeader)
+        }
+        let navigation = UINavigationController(rootViewController: controller)
+        navigation.modalPresentationStyle = .fullScreen
+        top.present(navigation, animated: true)
+    }
+}
+
+final class YtMusicSignInViewController: UIViewController, WKNavigationDelegate {
+    private let completion: (String?) -> Void
+    private var finished = false
+    private lazy var webView: WKWebView = {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        // A Safari user agent: Google refuses sign-in from obvious
+        // embedded-webview agents.
+        view.customUserAgent =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
+            + "Mobile/15E148 Safari/604.1"
+        view.navigationDelegate = self
+        view.allowsBackForwardNavigationGestures = true
+        return view
+    }()
+
+    init(completion: @escaping (String?) -> Void) {
+        self.completion = completion
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "YouTube Music"
+        view.backgroundColor = .systemBackground
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .cancel,
+            target: self,
+            action: #selector(cancel)
+        )
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done,
+            target: self,
+            action: #selector(done)
+        )
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        var components = URLComponents(string: "https://accounts.google.com/ServiceLogin")
+        components?.queryItems = [
+            URLQueryItem(name: "service", value: "youtube"),
+            URLQueryItem(name: "continue", value: "https://music.youtube.com/"),
+        ]
+        if let url = components?.url {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    @objc private func cancel() {
+        finish(nil)
+    }
+
+    @objc private func done() {
+        captureCookies(force: true)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let host = webView.url?.host?.lowercased(),
+              host == "music.youtube.com" || host.hasSuffix(".music.youtube.com")
+        else { return }
+        captureCookies(force: false)
+    }
+
+    /// Finishes with the Cookie header once the store holds a finished
+    /// sign-in (SAPISID plus a SID-family cookie); with `force`, finishes
+    /// with whatever is there so Dart can report the problem.
+    private func captureCookies(force: Bool) {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self, !self.finished else { return }
+            let relevant = cookies.filter { cookie in
+                let domain = cookie.domain.lowercased()
+                return domain.hasSuffix("youtube.com") || domain.hasSuffix("google.com")
+            }
+            let names = Set(relevant.map { $0.name })
+            let signedIn = (names.contains("SAPISID")
+                || names.contains("__Secure-3PAPISID")
+                || names.contains("__Secure-1PAPISID"))
+                && (names.contains("SID")
+                    || names.contains("__Secure-3PSID")
+                    || names.contains("__Secure-1PSID"))
+            if signedIn || force {
+                let header = relevant
+                    .map { "\($0.name)=\($0.value)" }
+                    .joined(separator: "; ")
+                self.finish(header.isEmpty ? nil : header)
+            }
+        }
+    }
+
+    private func finish(_ cookieHeader: String?) {
+        guard !finished else { return }
+        finished = true
+        dismiss(animated: true) { [completion] in
+            completion(cookieHeader)
+        }
     }
 }

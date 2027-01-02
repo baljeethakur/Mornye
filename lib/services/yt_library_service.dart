@@ -11,10 +11,10 @@ import 'package:http/http.dart' as http;
 /// cookies, liked songs via VLLM, saved playlists via
 /// FEmusic_liked_playlists, any playlist via VL<id>.
 ///
-/// Prototype limits: Mornye has no WebView dependency, so sign-in is
-/// cookie paste (music.youtube.com cookies from a signed-in browser)
-/// instead of an in-app WebView capture. Cookies are as good as a
-/// password: secure storage only, sent to music.youtube.com only.
+/// Sign-in runs in an in-app WKWebView (native ytMusicSignIn bridge)
+/// capturing the session cookies automatically; cookie paste remains as
+/// a fallback. Cookies are as good as a password: secure storage only,
+/// sent to music.youtube.com only.
 class YtTrack {
   final String videoId;
   final String title;

@@ -111,6 +111,17 @@ class _YtLibraryScreenState extends ConsumerState<YtLibraryScreen> {
     return result;
   }
 
+  Future<void> _signInWeb() async {
+    try {
+      final cookies = await PlatformBridge.ytMusicSignIn();
+      if (cookies == null || cookies.trim().isEmpty) return;
+      await _service.saveCookies(cookies);
+      await _sync();
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
   Future<void> _signIn() async {
     final input = await _prompt(
       'YouTube Music cookies',
@@ -254,17 +265,20 @@ class _YtLibraryScreenState extends ConsumerState<YtLibraryScreen> {
                     leading: const Icon(Icons.login),
                     title: const Text('Sign in to YouTube Music'),
                     subtitle: const Text(
-                      'Paste cookies from a signed-in '
-                      'music.youtube.com browser session. Liked songs '
+                      'Sign in with Google in the app. Liked songs '
                       'and playlists then sync here.',
                     ),
-                    onTap: _signIn,
+                    trailing: TextButton(
+                      onPressed: _signIn,
+                      child: const Text('Paste cookies'),
+                    ),
+                    onTap: _signInWeb,
                   )
                 else
                   ListTile(
                     leading: const Icon(Icons.check_circle_outline),
                     title: const Text('Signed in'),
-                    subtitle: const Text('Tap to replace cookies'),
+                    subtitle: const Text('Tap to sign in again'),
                     trailing: TextButton(
                       onPressed: () async {
                         await _service.signOut();
@@ -277,7 +291,7 @@ class _YtLibraryScreenState extends ConsumerState<YtLibraryScreen> {
                       },
                       child: const Text('Sign out'),
                     ),
-                    onTap: _signIn,
+                    onTap: _signInWeb,
                   ),
                 if (_error != null)
                   ListTile(
