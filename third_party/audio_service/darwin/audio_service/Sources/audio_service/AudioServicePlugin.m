@@ -7,6 +7,18 @@
 #import <dlfcn.h>
 #endif
 
+// Animated Now Playing artwork (MPMediaItemAnimatedArtwork and friends) is
+// declared only in the iOS 26 SDK, so a runtime @available check is not
+// enough to build with Xcode 16: the symbols do not exist in its headers.
+// Compile the moving cover in only when the SDK declares it; a build made
+// with an older SDK simply never offers one.
+#if TARGET_OS_IOS && defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && \
+    __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+#define MORNYE_HAS_ANIMATED_ARTWORK 1
+#else
+#define MORNYE_HAS_ANIMATED_ARTWORK 0
+#endif
+
 // If you'd like to help, please see the TODO comments below, then open a
 // GitHub issue to announce your intention to work on a particular feature, and
 // submit a pull request. We have an open discussion over at issue #10 about
@@ -465,6 +477,7 @@ static BOOL hasCarAudio(void) {
 // Makes the artwork for movingCoverPath, or takes the shown one away: there
 // is no video, or the phone saves power or reduces motion.
 + (void)prepareMovingCover {
+#if MORNYE_HAS_ANIMATED_ARTWORK
     if (@available(iOS 26.0, *)) {
         NSUInteger generation = ++movingCoverGeneration;
         NSString *path = movingCoverPath;
@@ -508,6 +521,7 @@ static BOOL hasCarAudio(void) {
             }];
         });
     }
+#endif
 }
 
 + (void)publishMovingCover {
@@ -548,6 +562,11 @@ static BOOL hasCarAudio(void) {
 + (void)loadMovingCover:(NSURL *)url
                    file:(struct stat)file
              completion:(void (^)(id cover, NSString *key))completion API_AVAILABLE(ios(26.0)) {
+#if !MORNYE_HAS_ANIMATED_ARTWORK
+    (void)url;
+    (void)file;
+    completion(nil, nil);
+#else
     AVURLAsset *asset = [AVURLAsset assetWithURL:url];
     [asset loadTracksWithMediaType:AVMediaTypeVideo completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *error) {
         AVAssetTrack *track = tracks.firstObject;
@@ -579,6 +598,7 @@ static BOOL hasCarAudio(void) {
                 }], key);
         }];
     }];
+#endif
 }
 
 + (void)firstFrameOf:(NSURL *)url size:(CGSize)size completion:(void (^)(UIImage *))completion API_AVAILABLE(ios(16.0)) {
@@ -657,6 +677,7 @@ static BOOL hasCarAudio(void) {
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyExternalContentIdentifier value:contentIdentifier];
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyPlaybackQueueCount value:inQueue ? @(playbackQueueCount) : nil];
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyPlaybackQueueIndex value:inQueue ? playbackQueueIndex : nil];
+#if MORNYE_HAS_ANIMATED_ARTWORK
         if (@available(iOS 26.0, *)) {
             for (NSString *key in @[
                 MPNowPlayingInfoProperty1x1AnimatedArtwork,
@@ -666,6 +687,7 @@ static BOOL hasCarAudio(void) {
                 updated |= [self updateNowPlayingField:key value:shown ? movingCover : nil];
             }
         }
+#endif
 #endif
     }
 
