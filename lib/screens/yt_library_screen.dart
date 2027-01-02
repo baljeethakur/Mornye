@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/models/extension.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -8,6 +7,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/stream_proxy.dart';
+import 'package:mornye/services/stream_resolver.dart';
 import 'package:mornye/services/yt_library_service.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 
@@ -161,18 +161,11 @@ class _YtLibraryScreenState extends ConsumerState<YtLibraryScreen> {
       }
       final track = _bestMatch(yt, candidates);
       final settings = ref.read(settingsProvider);
-      final service = resolveEffectiveDownloadService(
-        settings.defaultService,
-        ref.read(extensionProvider),
-        recommendedService: track.source,
-      );
-      if (service.isEmpty) {
-        throw StateError('No stream provider installed (add Qobuz).');
-      }
-      final resolved = await PlatformBridge.resolveStreamUrl(
+      final resolved = await resolveStreamWithFallback(
         track: track,
-        service: service,
+        extensionState: ref.read(extensionProvider),
         quality: settings.audioQuality,
+        browserMode: settings.extensionVerificationBrowserMode,
         songLinkRegion: settings.songLinkRegion,
       );
       await ref.read(musicPlayerControllerProvider).playSingle(
@@ -192,7 +185,7 @@ class _YtLibraryScreenState extends ConsumerState<YtLibraryScreen> {
                   ? Duration(seconds: track.duration)
                   : null,
               explicit: track.explicit == true,
-              displayMetadata: {'stream_service': service},
+              displayMetadata: {'stream_service': resolved.service},
             ),
           );
     } catch (e) {

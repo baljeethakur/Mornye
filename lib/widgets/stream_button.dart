@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/extension.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/stream_proxy.dart';
+import 'package:mornye/services/stream_resolver.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -37,25 +35,14 @@ class _StreamButtonState extends ConsumerState<StreamButton> {
     if (_resolving) return;
     final track = widget.track;
     final settings = ref.read(settingsProvider);
-    final service = resolveEffectiveDownloadService(
-      settings.defaultService,
-      ref.read(extensionProvider),
-      recommendedService: track.source,
-    );
-    if (service.isEmpty) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.extensionsNoDownloadProvider),
-      );
-      return;
-    }
     final player = ref.read(musicPlayerControllerProvider);
     setState(() => _resolving = true);
     try {
-      final resolved = await PlatformBridge.resolveStreamUrl(
+      final resolved = await resolveStreamWithFallback(
         track: track,
-        service: service,
+        extensionState: ref.read(extensionProvider),
         quality: settings.audioQuality,
+        browserMode: settings.extensionVerificationBrowserMode,
         songLinkRegion: settings.songLinkRegion,
       );
       final media = PlayableMedia(
@@ -77,7 +64,7 @@ class _StreamButtonState extends ConsumerState<StreamButton> {
             : null,
         explicit: track.explicit == true,
         genre: track.genre,
-        displayMetadata: {'stream_service': service},
+        displayMetadata: {'stream_service': resolved.service},
       );
       await player.playSingle(media);
     } catch (error) {
