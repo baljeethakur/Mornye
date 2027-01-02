@@ -7,6 +7,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/services/stream_proxy.dart';
 import 'package:mornye/services/yt_library_service.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 
@@ -177,7 +178,11 @@ class _YtLibraryScreenState extends ConsumerState<YtLibraryScreen> {
       await ref.read(musicPlayerControllerProvider).playSingle(
             PlayableMedia(
               id: 'yt-stream:${yt.videoId}',
-              source: resolved.url,
+              source: await StreamProxy.playableSource(
+                resolved.url,
+                resolved.headers,
+              ),
+              format: StreamProxy.streamFormat(resolved.url),
               title: track.name,
               artist: track.artistName,
               album: track.albumName,

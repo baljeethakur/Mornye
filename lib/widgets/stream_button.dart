@@ -8,7 +8,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playable_media.dart';
-import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/services/stream_proxy.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -17,8 +17,9 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 /// the backend resolves the provider's media URL (the same resolution a
 /// download performs) and hands it back instead of transferring the file.
 ///
-/// Prototype scope: one song at a time, no queue-next resolution, and any
-/// headers the provider asked for are not applied to playback yet.
+/// Prototype scope: one song at a time, no queue-next resolution. Provider
+/// headers and MP4 audio containers go through [StreamProxy] so AVPlayer
+/// can open them.
 class StreamButton extends ConsumerStatefulWidget {
   final Track track;
   final double size;
@@ -59,7 +60,11 @@ class _StreamButtonState extends ConsumerState<StreamButton> {
       );
       final media = PlayableMedia(
         id: 'stream:${track.id}',
-        source: resolved.url,
+        source: await StreamProxy.playableSource(
+          resolved.url,
+          resolved.headers,
+        ),
+        format: StreamProxy.streamFormat(resolved.url),
         title: track.name,
         artist: track.artistName,
         album: track.albumName,
@@ -97,9 +102,18 @@ class _StreamButtonState extends ConsumerState<StreamButton> {
               strokeWidth: 2,
               color: colorScheme.primary,
             )
-          : Icon(
-              context.adaptiveIcon(Icons.stream_rounded),
-              color: colorScheme.primary,
+          : Container(
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(
+                color: colorScheme.primary,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.play_arrow_rounded,
+                size: widget.size * 0.72,
+                color: colorScheme.onPrimary,
+              ),
             ),
       tooltip: 'Stream full song',
       onPressed: _resolving ? null : _stream,
